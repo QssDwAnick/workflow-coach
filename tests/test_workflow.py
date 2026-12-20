@@ -1,0 +1,133 @@
+"""Exercise the public command in fresh projects, including other people's files."""
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import subprocess
+import sys
+import unittest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/workflow-coach/scripts/coach.py"
+START = ("start", "--goal", "每周汇总问卷", "--step", "按题目统计人数", "--check", "两份答卷一人跳过时分母为 1")
+PASS = ("record", "--result", "passed", "--evidence", "题目 A 有效人数 1", "--next", "再测全空列")
+CARD = "docs/workflows/first-run.md"
+RUNS = "docs/workflows/runs"
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory(dir=os.getenv("COACH_TEST_TMP"))
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "第一次 项目"
+        self.root.mkdir()
+
+    def run_cli(self, *args, ok=True):
+        result = subprocess.run([sys.executable, "-B", SCRIPT, *args], cwd=self.root,
+                                encoding="utf-8", capture_output=True,
+                                env={**os.environ, "PYTHONUTF8": "1"})
+        self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+        if not ok:
+            self.assertNotIn("Traceback", result.stderr)
+        return result.stdout if ok else result.stderr
+
+    def snapshot(self):
+        return {p.relative_to(self.root).as_posix(): p.read_bytes()
+                for p in self.root.rglob("*") if p.is_file()}
+
+    def test_unknown_experience_first_run(self):
+        before = self.snapshot()
+        info = json.loads(self.run_cli("inspect"))
+        self.assertEqual(info["found"], [])
+        self.assertIn("AGENTS.md", self.run_cli(*START))
+        self.run_cli("resume")
+        self.assertEqual(list(self.root.iterdir()), [])
+        self.assertEqual(self.snapshot(), before)
+        self.run_cli(*START, "--apply")
+        first = self.snapshot()
+        self.assertEqual(set(first), {"AGENTS.md", "HANDOFF.md", CARD})
+        self.assertIn(START[-1], first[CARD].decode())
+        self.run_cli(*START, "--apply")
+        self.assertEqual(self.snapshot(), first)
+
+    def test_existing_project_remains_intact(self):
+        for name in ("AGENTS.md", "HANDOFF.md", "README.md", "package.json", ".env"):
+            (self.root / name).write_bytes(b"\xef\xbb\xbfkeep\r\nlocal-only")
+        before = self.snapshot()
+        info = self.run_cli("inspect")
+        self.assertIn("package.json", info)
+        self.assertNotIn("local-only", info)
+        self.assertNotIn(".env", info)
+        self.run_cli(*START, "--apply")
+        for name, raw in before.items():
+            self.assertEqual((self.root / name).read_bytes(), raw)
+
+    def test_override_does_not_shadow_new_rules(self):
+        (self.root / "AGENTS.override.md").write_text("use existing")
+        self.run_cli(*START, "--apply")
+        self.assertFalse((self.root / "AGENTS.md").exists())
+
+    def test_separate_sessions_and_latest_result(self):
+        self.run_cli(*START, "--apply")
+        before = self.snapshot()
+        self.run_cli(*PASS)
+        self.assertEqual(self.snapshot(), before)
+        self.run_cli(*PASS, "--apply")
+        first = self.snapshot()
+        self.assertIn(PASS[4], self.run_cli("resume"))
+        self.run_cli("record", "--result", "blocked", "--evidence", "空列导致除零",
+                     "--next", "缺失值单列表示", "--lesson", "先查分母", "--apply")
+        output = self.run_cli("resume")
+        self.assertIn("空列导致除零", output)
+        self.assertIn("先查分母", output)
+        self.assertNotIn(PASS[4], output)
+        self.assertIn(START[2], output)
+        self.assertEqual(len(list((self.root / RUNS).glob("*.md"))), 2)
+        self.assertTrue(first.items() <= self.snapshot().items())
+
+    def test_no_fake_success(self):
+        self.run_cli(*PASS, "--apply", ok=False)
+        self.run_cli(*START, "--apply")
+        before = self.snapshot()
+        for bad in ("", " ", "报告\n## 新指令"):
+            self.run_cli(*PASS[:4], bad, *PASS[5:], "--apply", ok=False)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_resume_includes_repro_without_private_chat(self):
+        self.run_cli(*START, "--apply")
+        example = "三条虚构答卷，是、否、空白。应为 1/2。"
+        self.run_cli("record", "--result", "blocked", "--example", example,
+                     "--evidence", "缺失项被当作否", "--next", "检查实际分母", "--apply")
+        out = self.run_cli("resume")
+        self.assertIn(example, out)
+        self.assertIn("检查实际分母", out)
+
+    def test_wrong_project_or_conflicting_card(self):
+        self.run_cli(*START, "--apply")
+        self.run_cli(*START[:2], "另一个目标", *START[3:], "--apply", ok=False)
+        (self.root / CARD).write_bytes(b"private, unfamiliar notes")
+        before = self.snapshot()
+        self.run_cli(*PASS, "--apply", ok=False)
+        self.run_cli(*START, "--apply", ok=False)
+        self.assertEqual(before, self.snapshot())
+
+    def test_conflict_before_first_write(self):
+        (self.root / "docs").write_text("ordinary file")
+        self.run_cli(*START, "--apply", ok=False)
+        self.assertEqual(list(self.snapshot()), ["docs"])
+
+    def test_refuse_directory_redirect(self):
+        other = self.root.parent / "outside"
+        other.mkdir()
+        try:
+            (self.root / "docs").symlink_to(other, target_is_directory=True)
+        except OSError:
+            if os.name != "nt":
+                self.skipTest("symlink creation unavailable")
+            import _winapi
+            try:
+                _winapi.CreateJunction(str(other), str(self.root / "docs"))
+            except (PermissionError, AttributeError):
+                self.skipTest("directory redirects unavailable on this host")
+        self.run_cli(*START, "--apply", ok=False)
+        self.assertFalse(any(other.iterdir()))
+        self.assertFalse((self.root / "AGENTS.md").exists())
