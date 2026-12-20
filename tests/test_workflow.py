@@ -39,6 +39,37 @@ class WorkflowTests(unittest.TestCase):
         return {p.relative_to(self.root).as_posix(): p.read_bytes()
                 for p in self.root.rglob("*") if p.is_file()}
 
+    def test_preserve_selected_stages_across_sessions(self):
+        plan = (*START, *METHOD, "--stage", "设计", "先看草图", "--stage", "检查", "自己试填",
+                "--source", "2026-12-20 示例 v1 用于试填", "https://example.org/demo")
+        self.assertIn("先看草图", self.run_cli(*plan))
+        self.assertFalse(self.snapshot())
+        self.run_cli(*plan, "--apply")
+        saved = self.snapshot()
+        out = self.run_cli("resume")
+        self.assertIn("2026-12-20 示例 v1", out)
+        self.assertIn("https://example.org/demo", out)
+        request = self.run_cli(*REUSE)
+        self.assertLess(request.index("先看草图"), request.index("自己试填"))
+        self.assertNotIn("example.org", request)
+        self.run_cli(*plan, "--apply")
+        self.run_cli(*plan, "--stage", "发布", "内部试用", "--apply", ok=False)
+        self.assertEqual(saved, self.snapshot())
+
+    def test_reject_conflicting_or_unusable_plan_before_writing(self):
+        stage = ("--stage", "设计", "草图")
+        for options in [stage, (*METHOD, *stage, "--stage", "设计", "直接实现"),
+                        (*METHOD, *stage, "--source", "来源", "file:///secret"),
+                        (*METHOD, *stage, "--source", "来源", "https://me:pass@example.org/"),
+                        (*METHOD, *stage, "--source", "来源", "https://example.org/?token=test")]:
+            self.run_cli(*START, *options, "--apply", ok=False)
+            self.assertFalse(self.snapshot())
+
+    def test_offline_plan_is_not_fresh_research(self):
+        self.run_cli(*START, *METHOD, "--stage", "试用", "本地样例", "--apply")
+        self.assertIn("未记录在线来源", self.run_cli("resume"))
+        self.assertIn("本地样例", self.run_cli(*REUSE))
+
     def test_unknown_experience_first_run(self):
         before = self.snapshot()
         info = json.loads(self.run_cli("inspect"))

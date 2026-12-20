@@ -31,7 +31,7 @@ class PackageTests(unittest.TestCase):
                 bundle.extractall(parent)
             skill = parent / "workflow-coach"
             for file in ["SKILL.md", "agents/openai.yaml", "references/coaching.md",
-                         "references/project.md", "scripts/coach.py"]:
+                         "references/project.md", "references/kickoff.md", "scripts/coach.py"]:
                 self.assertTrue((skill / file).is_file())
             cli = skill / "scripts/coach.py"
             task = ("start", "--goal", "按活动整理照片", "--step", "挑两张副本放进活动目录",

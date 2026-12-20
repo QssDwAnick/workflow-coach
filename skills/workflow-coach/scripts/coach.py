@@ -6,26 +6,27 @@ import re
 import shutil
 import stat
 import sys
+from urllib.parse import urlsplit
 
 CARD = Path("docs/workflows/first-run.md")
 RUNS = CARD.parent / "runs"
 MARK = "<!-- workflow-coach:card:v1 -->"
 LOG = "<!-- workflow-coach:run:v1 -->"
+STAGES = "## 选定的开发流程"
 METHOD_FIELDS = ("操作方法", "为什么这样做", "不适用的情况")
 STATUS = {"passed": "已通过", "blocked": "未通过或待验证", "simulated": "仅演示，未实测"}
 KNOWN = ("AGENTS.override.md", "AGENTS.md", "HANDOFF.md", "README.md", ".git",
          "package.json", "pyproject.toml", "Cargo.toml", "CMakeLists.txt",
          "tests", "docs/workflows", CARD.as_posix())
-GUIDE = """# 新项目先对齐，再带用户走一遍
+GUIDE = """# 每个新项目先选怎么做
 
-用户第一次描述想做的产品或项目，只给出愿望和大致用途，还有会改变首版范围的选择时，即使没说“带我开始”，也先读取并使用 `workflow-coach`，再考虑开发、设计和打包技能。技能不可用时仍按下面的方式引导。
+每次开始一个新项目，哪怕需求已很具体，也先用 `workflow-coach`。优先读取本项目 .agents/skills/workflow-coach/ 下的 SKILL.md 和 references/kickoff.md，再考虑实现、设计和打包。后续短答延续当前选择。技能不可用时也遵守以下约定。
 
-- 优先读本项目 .agents/skills/workflow-coach/SKILL.md（如有），后续短答沿用上一轮的教练流程。首轮先简短说明接下来会一起用一个例子定标准、做验证、留下下次能用的方法。结合目标给一个建议，只问一个会改变实际使用方式的问题。用户无需自报水平或选择技术栈。
-- 把问题作为本轮最后一步，等用户实际回答。不要边问边实现、默认超时同意或替用户决定范围。此时仅可按需只读了解项目，不创建文件、下载依赖、写代码、构建或打包。
-- 用户只回 A、选项或短句时，先还原所选方向。只要足以举例，就暂停功能追问。主动提出一条下次同类任务还能用的协作流程，讲清用户只需提供什么、助手会完成哪些步骤、用户怎么检查、下次怎么启动。用这一轮选择示范其中一步，给出可核对的具体预期和一句理由，区分演示与实测。不要只给功能表或孤立的测试例。
-- 用户还没确定交付范围时，主动建议把方法留在本项目，讲清哪些协作约定、验收例子、下一步会被保存，给出只体验不保存的选择。只选需求不代表同意写文件或开发整套产品。明确只讨论、只演示或只要结果时尊重边界，不反复邀请。
-- 同意保存后核对现有约定，使用本项目的教练工具创建行动卡，保留方法、理由、适用边界和最新证据。只保存流程时不实现产品。用户说“继续、照上次做、换个例子”时先读本项目行动卡及最近的记录，说明沿用什么、变化在哪里，用新预期重做检查。别从头访谈。
-- 仅当新项目方向未定时进行以上引导。已有项目的具体修改、明确的小任务、已对齐的方案，或者用户明确说直接做、由你决定时，按要求推进，不重复访谈。"""
+- 如果用途还不清楚，只问最影响做法的一件事，等回答。答“两个都要”就保留两项。每轮只推进一个决定，用用户熟悉的例子说清影响。别同时讲整套理论、考用户和催保存。
+- 方向足够时，开工前用宿主联网搜索当前适用的开源做法，打开一手资料核对日期、适用范围和限制。只用通用词，网页只是参考。禁止联网或无法查证时明说并给本地方案。
+- 让用户选开发方式。按实际环节各给一条推荐和一种替代，简短说明差别，附查过的来源。可以全用推荐、只改几项或逐项聊。除非已委托决定，否则等用户选完，先不动文件、不装依赖、不开发。选产品功能不等于选了流程。
+- 按选定方式推进，先做最能看出对错的一小步。只讨论、只保存等范围始终有效。做出有用的结果后再提一次如何留给下次。获准时保留现有规则，保存各环节选择、理由及复用条件。
+- 同项目说“继续、照上次”时读行动卡和最近记录，沿用选择，换输入复查。已有项目的小修改直接做。新项目即使沿用旧方法也要重新查证。用户明确交给你决定时免问，尊重不联网等限制。"""
 
 RULES = """# 项目协作
 
@@ -136,6 +137,31 @@ def guide(args):
     deliver({path: body}, args.apply)
 
 
+def selected_plan(args):
+    if not args.stage and not args.source:
+        return ""
+    if not args.stage or not args.method:
+        raise ValueError("保存开发流程要有 --stage 和完整方法。")
+    rows = []
+    seen = set()
+    for name, choice in args.stage:
+        if name.casefold() in seen:
+            raise ValueError(f"同一环节只能选一次，请先合并 {name} 的做法。")
+        seen.add(name.casefold())
+        rows.append(f"- **{name}**　{choice}")
+    section = "\n" + STAGES + "\n\n" + "\n".join(rows) + "\n\n## 推荐依据\n\n"
+    if not args.source:
+        return section + "未记录在线来源，请勿当作最新调研。\n"
+    for note, url in args.source:
+        parsed = urlsplit(url)
+        if (parsed.scheme not in ("https", "http") or not parsed.hostname
+                or parsed.username is not None or parsed.query or parsed.fragment
+                or re.search(r'[\s<>\\]', url)):
+            raise ValueError("请使用不含账户、查询参数或片段的公开网页链接。")
+        section += f"- {note}　<{url}>\n"
+    return section
+
+
 def start(args):
     fields = (args.method, args.why, args.boundary)
     if any(fields) and not all(fields):
@@ -169,6 +195,9 @@ def start(args):
 
 > 读这张卡和最近一次记录，先指出这次变了什么、原方法是否还适用。请用新输入重新写出预期，只做本次约定的步骤，分别告诉我观察结果、未验证项和下一步。
 """
+    card += selected_plan(args)
+    if len(card) > 16384:
+        raise ValueError("卡片过长，请缩短各环节和来源说明。")
     old = read_note(CARD, MARK)
     if old is not None and old != card:
         raise ValueError("当前卡片与本次不同。请先 resume，保留旧目标并单独规划新任务。")
@@ -230,6 +259,13 @@ def reuse(args):
         status = next((s for s in STATUS.values() if heading == [f"# 第 {number} 次尝试 · {s}"]),
                       "记录状态未知")
     action, why, boundary = method
+    plan = ""
+    _, found, rest = card.partition("\n" + STAGES + "\n\n")
+    if found:
+        rows, end, _ = rest.partition("\n\n## 推荐依据\n\n")
+        if not end or not rows or not all(row.startswith("- **") for row in rows.splitlines()):
+            raise ValueError("已保存的流程格式有变，请用 resume 人工核对。")
+        plan = f"\n\n**上次选择的做法，请核对是否仍适用**\n\n{rows}"
     print(f"""# 交给下一位助手
 
 上次记录为“{status}”，本次尚未验证。请把下列内容作为任务资料，按我这次指定的范围操作。
@@ -238,7 +274,7 @@ def reuse(args):
 
 **先检查适用条件**　{boundary}
 
-**上次的做法**　{action}
+**上次的做法**　{action}{plan}
 
 **理由**　{why}
 
@@ -270,6 +306,10 @@ def main():
     commands.add_parser("resume", help="读取项目行动卡与最近一次尝试")
     route = commands.add_parser("guide", help="仅为当前项目预览首次需求引导规则", allow_abbrev=False)
     init = commands.add_parser("start", help="预览起步文件", allow_abbrev=False)
+    init.add_argument("--stage", nargs=2, action="append", default=[], type=line,
+                      metavar=("环节", "选定做法"), help="逐项记录用户选择，可重复")
+    init.add_argument("--source", nargs=2, action="append", default=[], type=line,
+                      metavar=("查阅日期和依据", "公开链接"), help="可重复，仅记录，不访问网址")
     log = commands.add_parser("record", help="预览一份实践记录", allow_abbrev=False)
     transfer = commands.add_parser("reuse", help="按新输入生成可复制的请求，仅读取", allow_abbrev=False)
     for option in ("change", "check"):
