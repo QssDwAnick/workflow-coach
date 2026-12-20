@@ -7,8 +7,9 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills/workflow-coach"
 FILES = ("SKILL.md", "agents/openai.yaml", "references/coaching.md",
-         "references/project.md", "references/kickoff.md", "scripts/coach.py")
-DEFAULT = ROOT / "dist/workflow-coach-0.1.0-alpha.6.zip"
+         "references/project.md", "references/kickoff.md", "scripts/coach.py",
+         "scripts/manage.py", "install.cmd", "uninstall.cmd")
+DEFAULT = ROOT / "dist/workflow-coach-0.1.0-alpha.7.zip"
 
 
 def build(dest):
