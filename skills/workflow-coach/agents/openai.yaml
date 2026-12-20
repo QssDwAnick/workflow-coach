@@ -1,4 +1,4 @@
 interface:
   display_name: "工作流教练"
-  short_description: "从一句目标开始，引导第一次实践、按需解释判断依据，换个助手也能继续"
-  default_prompt: "请用 $workflow-coach 带我跑通当前目标的第一步，给我能自己检查的方法，并整理下一次可以复用的做法。"
+  short_description: "查找成熟做法，带你选择开发方式，建立可验证、可交接、可复用的工作流"
+  default_prompt: "请用 $workflow-coach 根据我的项目查找合适的开发流程，带我选做法、搭建并验证第一步，留下下次能复用的方法。"

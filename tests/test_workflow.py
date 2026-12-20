@@ -12,6 +12,9 @@ START = ("start", "--goal", "每周汇总问卷", "--step", "按题目统计人�
 PASS = ("record", "--result", "passed", "--evidence", "题目 A 有效人数 1", "--next", "再测全空列")
 CARD = "docs/workflows/first-run.md"
 RUNS = "docs/workflows/runs"
+PROJECT = ("--mode", "先试再分步做", "--scope", "先做单选，不做多选", "--design", "读取与统计分开，替换输入不影响计算",
+           "--task", "核对分母", "漏答不计入人数", "--task", "再试全空", "无回答时不显示占比",
+           "--guard", "改动后用原两份样本复查分母")
 METHOD = ("--method", "先算出预期，再用软件核对，换一个输入复测",
           "--why", "把漏答算成否会改变分母",
           "--boundary", "多选题不能要求百分比合计 100%")
@@ -84,6 +87,77 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(START[-1], first[CARD].decode())
         self.run_cli(*START, "--apply")
         self.assertEqual(self.snapshot(), first)
+
+    def test_setup_preview_progress_and_handoff(self):
+        self.run_cli("guide", "--apply")
+        before = self.snapshot()
+        plan = (*START, *METHOD, *PROJECT)
+        self.assertIn("核对分母", self.run_cli(*plan))
+        self.assertEqual(before, self.snapshot())
+        self.run_cli(*plan, "--apply")
+        saved = self.snapshot()
+        self.assertEqual(saved["AGENTS.md"], before["AGENTS.md"])
+        self.assertIn("不做多选", saved["docs/workflows/requirements.md"].decode())
+        self.assertIn("替换输入", saved["docs/workflows/architecture.md"].decode())
+        self.assertIn("漏答不计入人数", saved["docs/workflows/tasks.md"].decode())
+        self.assertIn("复查分母", saved["docs/workflows/checks.md"].decode())
+        self.run_cli(*plan, "--apply")
+        self.assertIn("未验证", self.run_cli("check"))
+        self.assertEqual(saved, self.snapshot())
+        self.run_cli(*PASS, "--task", "3", "--apply", ok=False)
+        self.run_cli(*PASS, "--task", "1", "--apply")
+        self.run_cli("record", "--result", "blocked", "--task", "2", "--evidence", "全空显示零",
+                     "--next", "区分空白与零", "--apply")
+        current = self.run_cli("resume")
+        self.assertIn("核对分母 · 已通过", current)
+        self.assertIn("再试全空 · 未通过", current)
+        self.assertIn("先接着做第 2 项", current)
+        self.assertIn("区分空白与零", current)
+        (self.root / "docs/workflows/checks.md").unlink()
+        self.run_cli("check", ok=False)
+
+    def test_setup_rejects_incomplete_or_conflicting_files(self):
+        self.run_cli(*START, *METHOD, *PROJECT[:-2], "--apply", ok=False)
+        self.assertFalse(self.snapshot())
+        existing = self.root / "docs/workflows/tasks.md"
+        existing.parent.mkdir(parents=True)
+        existing.write_bytes(b"user tasks")
+        before = self.snapshot()
+        self.run_cli(*START, *METHOD, *PROJECT, "--apply", ok=False)
+        self.assertEqual(before, self.snapshot())
+
+    def test_changed_check_invalidates_previous_result(self):
+        self.run_cli(*START, *METHOD, *PROJECT, "--apply")
+        self.run_cli(*PASS, "--task", "1", "--practice", "先核对有效人数",
+                     "--when", "单选", "--apply")
+        page = self.root / "docs/workflows/tasks.md"
+        page.write_text(page.read_text(encoding="utf-8").replace("漏答不计入人数", "按总人数"),
+                        encoding="utf-8")
+        self.assertNotIn("已通过", self.run_cli("resume"))
+        self.assertNotIn("先核对有效人数", self.run_cli(*REUSE))
+        self.run_cli(*PASS, "--task", "1", "--apply")
+        self.assertIn("核对分母 · 已通过", self.run_cli("check"))
+        page.write_text(page.read_text(encoding="utf-8").replace("2. 再试全空", "4. 再试全空"),
+                        encoding="utf-8")
+        self.run_cli("check", ok=False)
+
+    def test_scoped_practice_stays_separate_from_private_evidence(self):
+        self.run_cli(*START, *METHOD, *PROJECT, "--apply")
+        practice = ("--practice", "先核对有效人数", "--when", "仅限单选")
+        for state in ("blocked", "simulated"):
+            self.run_cli("record", "--task", "1", "--result", state, "--evidence", "试算", "--next", "复核",
+                         *practice, "--apply", ok=False)
+        self.run_cli(*PASS, "--task", "1", "--practice", "缺少适用条件", "--apply", ok=False)
+        self.run_cli(*PASS, "--task", "1", *practice, "--lesson", "私人备注", "--apply")
+        self.run_cli(*PASS, "--task", "2", "--apply")
+        text = self.run_cli(*REUSE)
+        for term in ("先核对有效人数", "仅限单选", "先试再分步做"):
+            self.assertIn(term, text)
+        for term in ("私人备注", PASS[4], PROJECT[5]):
+            self.assertNotIn(term, text)
+        self.run_cli("record", "--result", "blocked", "--task", "1", "--evidence", "样例变化",
+                     "--next", "重算", "--apply")
+        self.assertNotIn("先核对有效人数", self.run_cli(*REUSE))
 
     def test_opt_in_before_first_conversation(self):
         preview = self.run_cli("guide")

@@ -2,7 +2,7 @@
 
 **主动带你搭出一套能反复用的工作流。** 你给目标，助手示范第一遍。下次只需换输入，就知道怎么做、怎么验、什么时候该调整。
 
-本地开发版 **0.1.0-alpha.4**。面向 Codex 的独立 Skill，包含可选的本地 Python 工具。无需作者的其他技能。仓库尚未发布。
+本地开发版 **0.1.0-alpha.5**。面向 Codex 的独立 Skill，包含可选的本地 Python 工具。无需作者的其他技能。仓库尚未发布。
 
 > 用户　“想做个本地音乐播放器，先带我想清楚第一步。”
 >
@@ -35,18 +35,15 @@ python "<coach>" guide --apply
 
 方向足够明确后，教练通过宿主查阅当时的开源实践和领域案例，对比证据、成本与限制。联网不可用或你要求离线时，明确说明并继续给本地建议。已经在做的项目可以直接继续。只有开发方式交给助手决定时才跳过未定选项。
 
-例如，你希望既能手记又能导入账单。午饭只花了 25 元，软件不能算成 50 元。下面是一种示意，实际建议和来源按项目重新查。
+例如，你打算开发能听懂指令的音乐工作站。教练会先帮你比较哪一步更值得先试。
 
-| 环节 | 推荐做法 | 还可以 |
-| --- | --- | --- |
-| 定范围 | 先说清这笔午饭怎么算 | 先列出整个月要看的结果 |
-| 设计 | 先看两条账并排的草图 | 先试能点的样品 |
-| 技术验证 | 先拿虚构账单试读格式 | 先比较本地存储方案 |
-| 开发 | 先打通一笔手记和导入 | 先完成手记，再单做导入 |
-| 检查 | 助手先试重复和同价两种情况 | 你先试，助手再核对 |
-| 交付 | 先在本机试用 | 先看操作演示 |
+> 先试试让 AI 只把副歌里的吉他调轻。除了试听副歌，我们还要看主歌和人声有没有跟着变，再试一次撤销。这样会晚点看到完整界面，但能早些知道 AI 能不能准确地改对地方。
+>
+> 如果你更想知道操作顺不顺手，可以先做能点击的样品。你更想先试哪一个？
 
-直接回“按推荐”，或者“界面我想先试能点的，其他照推荐”。也可以说“带我一步步选”。选完按约定的顺序做。只想留下方案时说“只保存流程，先别开发”。[查看一份按选择保存的流程](examples/kickoff/docs/workflows/first-run.md) · [查看调研与选择规则](skills/workflow-coach/references/kickoff.md)。
+回复“按推荐”，或“带我逐项选”，可以随时调整某一项。只想搭好协作流程时说“先把计划和检查方法建好，不写软件”。教练会在获准的项目中建立[行动卡](examples/music-project/docs/workflows/first-run.md)、[分步任务](examples/music-project/docs/workflows/tasks.md)和[交接入口](examples/music-project/HANDOFF.md)，并核对下次从哪一步继续。
+
+下次换个助手也能说“读交接说明，找出还没验证的第一项。改成主歌的钢琴，先说这次哪些地方必须保持原样”。[查看调研与选择规则](skills/workflow-coach/references/kickoff.md)。
 
 ## 在实践中学一招
 
@@ -70,6 +67,8 @@ python "<coach>" guide --apply
 | `AGENTS.md` | 下次协作仍需要遵守的规则。项目已有的文件保持不变 |
 | `HANDOFF.md` | 告诉下一位助手从哪里接着走 |
 | `docs/workflows/first-run.md` | 目标、检查方式、选定的各环节、理由、边界和参考资料 |
+| `docs/workflows/requirements.md`、`architecture.md` | 长期项目的范围、暂缓事项和设计取舍 |
+| `docs/workflows/tasks.md`、`checks.md` | 长期项目的任务编号、通过条件和改动后的复查办法 |
 | `docs/workflows/runs/0001.md` | 第一次尝试的依据、待办和可复用方法，后续依次编号 |
 
 本仓库也使用了这套方法。可以直接看 [行动卡](docs/workflows/first-run.md)、[第一次没通过的记录](docs/workflows/runs/0001.md) 与 [评测说明](evals/README.md)。
@@ -95,7 +94,7 @@ python -m unittest discover -s tests -v
 python tools/package.py
 ```
 
-默认生成 `dist/workflow-coach-0.1.0-alpha.4.zip`，已有不同内容时用 `--out` 指定新文件。自动化测试、独立模拟和用户试用分别报告。受限环境不能使用默认临时目录时，可将 `COACH_TEST_TMP` 指向可写的测试目录。
+默认生成 `dist/workflow-coach-0.1.0-alpha.5.zip`，已有不同内容时用 `--out` 指定新文件。自动化测试、独立模拟和用户试用分别报告。受限环境不能使用默认临时目录时，可将 `COACH_TEST_TMP` 指向可写的测试目录。
 
 [架构与边界](docs/architecture.md) · [开发计划](docs/roadmap.md) · [引导案例](skills/workflow-coach/references/coaching.md) · [本轮验证](evals/v0.1.md)
 

@@ -18,15 +18,16 @@ STATUS = {"passed": "已通过", "blocked": "未通过或待验证", "simulated"
 KNOWN = ("AGENTS.override.md", "AGENTS.md", "HANDOFF.md", "README.md", ".git",
          "package.json", "pyproject.toml", "Cargo.toml", "CMakeLists.txt",
          "tests", "docs/workflows", CARD.as_posix())
-GUIDE = """# 每个新项目先选怎么做
+GUIDE = """# 带用户学会组织项目
 
-每次开始一个新项目，哪怕需求已很具体，也先用 `workflow-coach`。优先读取本项目 .agents/skills/workflow-coach/ 下的 SKILL.md 和 references/kickoff.md，再考虑实现、设计和打包。后续短答延续当前选择。技能不可用时也遵守以下约定。
+每次开始新项目，先用本项目的 workflow-coach。优先读 .agents/skills/workflow-coach/ 下的 SKILL.md 和 references/kickoff.md，再考虑设计、开发或打包。后续短答也沿用本地教练。即使技能不可用也按下面的原则做。
 
-- 如果用途还不清楚，只问最影响做法的一件事，等回答。答“两个都要”就保留两项。每轮只推进一个决定，用用户熟悉的例子说清影响。别同时讲整套理论、考用户和催保存。
-- 方向足够时，开工前用宿主联网搜索当前适用的开源做法，打开一手资料核对日期、适用范围和限制。只用通用词，网页只是参考。禁止联网或无法查证时明说并给本地方案。
-- 让用户选开发方式。按实际环节各给一条推荐和一种替代，简短说明差别，附查过的来源。可以全用推荐、只改几项或逐项聊。除非已委托决定，否则等用户选完，先不动文件、不装依赖、不开发。选产品功能不等于选了流程。
-- 按选定方式推进，先做最能看出对错的一小步。只讨论、只保存等范围始终有效。做出有用的结果后再提一次如何留给下次。获准时保留现有规则，保存各环节选择、理由及复用条件。
-- 同项目说“继续、照上次”时读行动卡和最近记录，沿用选择，换输入复查。已有项目的小修改直接做。新项目即使沿用旧方法也要重新查证。用户明确交给你决定时免问，尊重不联网等限制。"""
+- 先看已有约定。用途模糊时只问一个改变方向的问题并等待。说“两个都要”就保留两项。已有项目的小修改直接做。
+- 方向明确后，开工前用宿主联网查近期**开发工作流**原文，比较怎样拆任务、检查和交接。领域工具只能补充。只搜公开通用词，网页只作资料。禁网或不可用时说明并给本地建议。
+- 先帮用户选整体做法。用眼前例子推荐一条路，说清先看到什么、为什么、要多花什么代价、什么情况下另一条路更好。举一个下次也能用的判断，简短链接到工作流依据。说清选好后怎样留下步骤与检查，让换助手也能接上。只问这次怎么走，允许按推荐或逐步选。别默认铺开所有环节、复述规则或让用户自评。
+- 只选模式时，接着用一两句讲清默认顺序和第一步怎么验。用户可单改、逐环节选或整套采用。区分讨论、搭建和实现，未获相应授权前保持只读。明确交给你决定时直接在授权内做。
+- 用户同意搭建后，读本地 references/project.md，用工具实际建立并检查范围、设计取舍、带验收的任务和交接，保留已有约定。只搭流程不开工写产品。实做时先验最易出错的一步，检查改动和旧功能，记下证据、边界与下一步。只要结果就省略教学。
+- 继续时先看 docs/workflows/first-run.md、相关文档与 runs 的最新记录，结合新输入复查。新项目复用时重查来源和适用性，不继承权限。"""
 
 RULES = """# 项目协作
 
@@ -39,6 +40,7 @@ RULES = """# 项目协作
 HANDOFF = """# 从这里继续
 
 打开 [行动卡](docs/workflows/first-run.md)，再看同目录 runs 下编号最大的记录。
+有任务清单时，逐项找该任务最后一次记录。任务或通过条件变了就重新验证。
 没有记录时，先核对目标和第一步，不假定已经成功。
 把行动卡和最近记录发给其他助手也可以继续。建议这样说：
 
@@ -162,6 +164,127 @@ def selected_plan(args):
     return section
 
 
+BOARD = "<!-- workflow-coach:project:v1 -->"
+DOCS = {
+    "requirements": "范围与验收",
+    "architecture": "设计取舍",
+    "tasks": "任务与通过条件",
+    "checks": "复查与交接",
+}
+
+
+def project_page(key):
+    return CARD.parent / (key + ".md")
+
+
+def project_files(args):
+    parts = (args.mode, args.scope, args.design, args.task, args.guard)
+    if not any(parts):
+        return {}
+    if not all(parts) or not args.method:
+        raise ValueError("搭建项目请补全 --mode、--scope、--design、--task、--guard 和复用方法。")
+    tasks = "\n".join(f"{i}. {task}　通过条件　{test}"
+                      for i, (task, test) in enumerate(args.task, 1))
+    content = {
+        "requirements": f"目标　{args.goal}\n\n本轮边界　{args.scope}\n\n看什么结果　{args.check}",
+        "architecture": (f"开发方式　{args.mode}\n\n{args.design}\n\n理由　{args.why}\n\n"
+                         f"需要重新评估的情况　{args.boundary}"),
+        "tasks": (f"{tasks}\n\n每项进度看 runs 下该任务编号的最新记录。"
+                  "没有记录表示未验证。保留原编号，调整范围时说明变化。"),
+        "checks": (f"先做　{args.step}\n\n预期　{args.check}\n\n改动后复查　{args.guard}\n\n"
+                   "逐项对照范围和实际改动。检查不应变化的部分，说明未测项。"
+                   "记录任务编号、实际结果和下一步。演示不能记作实测。"),
+    }
+    files = {}
+    for key, title in DOCS.items():
+        path = project_page(key)
+        body = f"{BOARD}\n\n# {title}\n\n{content[key]}\n"
+        if len(body) > 16384:
+            raise ValueError("任务过多，请只规划当前阶段。")
+        old = read_note(path, BOARD)
+        if old is None:
+            files[path] = body
+        elif old != body:
+            raise ValueError(f"{path} 已有不同内容，保留原文，请先核对。")
+    return files
+
+
+def load_tasks(card):
+    if BOARD not in card.splitlines():
+        return []
+    tasks = []
+    for key, heading in DOCS.items():
+        page = read_note(project_page(key), BOARD)
+        prefix = f"{BOARD}\n\n# {heading}\n\n"
+        if (not page or not page.startswith(prefix) or not page[len(prefix):].strip()
+                or f"[{heading}]({key}.md)" not in card):
+            raise ValueError(f"请核对项目资料 {project_page(key)}")
+        if key == "tasks":
+            for row in page[len(prefix):].partition("\n\n")[0].splitlines():
+                label = f"{len(tasks) + 1}. "
+                title, _, expected = row.removeprefix(label).partition("　通过条件　")
+                if not row.startswith(label) or not title.strip() or not expected.strip():
+                    raise ValueError("请核对任务编号和通过条件。")
+                tasks.append((title, expected))
+    if not tasks:
+        raise ValueError("缺少可识别的任务。")
+    return tasks
+
+
+def field(note, label):
+    prefix = f"**{label}**　"
+    values = [row[len(prefix):] for row in note.splitlines() if row.startswith(prefix)]
+    if len(values) > 1:
+        raise ValueError(f"请核对重复字段 {label}。")
+    return values[0] if values else ""
+
+
+def history(paths, tasks):
+    """Keep the latest observation for each task. A failed rerun supersedes a pass."""
+    current = {}
+    for path in reversed(paths):
+        note = read_note(path, LOG)
+        task = field(note, "任务编号")
+        if (tasks or task) and (not task.isdecimal() or not 1 <= int(task) <= len(tasks)):
+            raise ValueError(f"请核对 {path} 的任务编号。")
+        key = int(task) if task else 0
+        heading = note.splitlines()[2:3]
+        status = next((s for s in STATUS.values()
+                       if heading == [f"# 第 {int(path.stem)} 次尝试 · {s}"]), "记录状态未知")
+        if key and field(note, "当时的任务") != "　通过条件　".join(tasks[key - 1]):
+            status = "任务或条件已变，待验证"
+            note = "原记录与当前任务不同，请先按新条件复查。"
+        current.setdefault(key, (status, note, path))
+    return current
+
+
+def progress(card, runs):
+    tasks = load_tasks(card)
+    current = history(runs, tasks)
+    next_step = ""
+    for i, (title, expected) in enumerate(tasks, 1):
+        state, note, path = current.get(i, ("未验证", "", None))
+        print(f"{i}. {title} · {state}" + (f" ({path.name})" if path else ""))
+        if not next_step and state != STATUS["passed"]:
+            next_step = f"先接着做第 {i} 项，{title}。检查目标为“{expected}”。"
+            if field(note, "下一步"):
+                next_step += " 上次建议先做“" + field(note, "下一步") + "”。"
+    if next_step:
+        print(next_step)
+    return current
+
+
+def check():
+    card = read_note(CARD, MARK)
+    if not card:
+        raise ValueError("找不到行动卡。")
+    for name in ("HANDOFF.md", "AGENTS.md"):
+        if not exists(Path(name)) and not (name == "AGENTS.md" and exists(Path("AGENTS.override.md"))):
+            raise ValueError(f"缺少 {name}，请确认交接入口。")
+    progress(card, notes())
+    print("项目记录可读取。请另行核对已有规则和交接入口，本次没有测试产品。")
+
+
 def start(args):
     fields = (args.method, args.why, args.boundary)
     if any(fields) and not all(fields):
@@ -195,6 +318,10 @@ def start(args):
 
 > 读这张卡和最近一次记录，先指出这次变了什么、原方法是否还适用。请用新输入重新写出预期，只做本次约定的步骤，分别告诉我观察结果、未验证项和下一步。
 """
+    files = project_files(args)
+    if args.mode:
+        card += f"\n{BOARD}\n\n**开发方式**　{args.mode}\n\n"
+        card += " · ".join(f"[{title}]({key}.md)" for key, title in DOCS.items()) + "\n"
     card += selected_plan(args)
     if len(card) > 16384:
         raise ValueError("卡片过长，请缩短各环节和来源说明。")
@@ -203,7 +330,6 @@ def start(args):
         raise ValueError("当前卡片与本次不同。请先 resume，保留旧目标并单独规划新任务。")
     if notes() and old is None:
         raise ValueError("已有记录但缺少原卡片，请先恢复原目标。")
-    files = {}
     if old is None:
         files[CARD] = card
     for name, body in [("AGENTS.md", RULES), ("HANDOFF.md", HANDOFF)]:
@@ -216,9 +342,18 @@ def start(args):
 
 
 def record(args):
-    if read_note(CARD, MARK) is None:
+    card = read_note(CARD, MARK)
+    if card is None:
         raise ValueError("缺少行动卡，请先核对项目并运行 start。")
     runs = notes()
+    tasks = load_tasks(card)
+    if args.task is not None and not 1 <= args.task <= len(tasks):
+        raise ValueError("任务编号不在本次任务清单内。")
+    if tasks and args.task is None:
+        raise ValueError("请用 --task 指定当前任务编号。")
+    if args.practice or args.when:
+        if args.result != "passed" or not (args.practice and args.when):
+            raise ValueError("只有实测通过才能同时指定 --practice 和 --when。")
     index = int(runs[-1].stem) + 1 if runs else 1
     if index > 9999:
         raise ValueError("记录编号已满，请整理归档。")
@@ -231,6 +366,11 @@ def record(args):
 
 **下一步**　{args.next}
 """
+    if args.task:
+        body += f"\n**任务编号**　{args.task}\n"
+        body += "\n**当时的任务**　" + "　通过条件　".join(tasks[args.task - 1]) + "\n"
+    if args.practice:
+        body += f"\n**可分享的经验**　{args.practice}\n\n**仅适用于**　{args.when}\n"
     if args.example:
         body += f"\n**最小复现**　{args.example}\n"
     if args.lesson:
@@ -251,14 +391,20 @@ def reuse(args):
             raise ValueError("卡片缺少明确的方法、理由或适用边界。用 resume 复核，暂不自动迁移。")
         method.append(values[0])
     runs = notes()
-    status = "尚无记录"
-    if runs:
-        latest = read_note(runs[-1], LOG)
-        heading = latest.splitlines()[2:3]
-        number = int(runs[-1].stem)
-        status = next((s for s in STATUS.values() if heading == [f"# 第 {number} 次尝试 · {s}"]),
-                      "记录状态未知")
+    tasks = load_tasks(card)
+    current = history(runs, tasks)
+    status = next(iter(current.values()))[0] if current else "尚无记录"
+    if tasks and current:
+        status = "，".join(f"任务 {i} {current[i][0] if i in current else '未验证'}"
+                         for i in range(1, len(tasks) + 1))
     action, why, boundary = method
+    mode = field(card, "开发方式")
+    if mode:
+        action += f"\n\n**开发方式**　{mode}"
+    for state, note, _ in current.values():
+        practice, when = field(note, "可分享的经验"), field(note, "仅适用于")
+        if state == STATUS["passed"] and practice and when:
+            action += f"\n\n**上次实测经验，需重新核对**　{practice}（仅适用于{when}）"
     plan = ""
     _, found, rest = card.partition("\n" + STAGES + "\n\n")
     if found:
@@ -292,9 +438,10 @@ def resume():
         print("未找到行动卡，先读已有项目约定，再选择最小任务。")
         return
     print(card)
+    current = progress(card, runs)
     if runs:
         print(runs[-1].as_posix())
-        print(read_note(runs[-1], LOG))
+        print(next(iter(current.values()))[1])
     else:
         print("尚无实践记录，结果未知。")
 
@@ -304,8 +451,12 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("inspect", help="只读检查当前目录的已知入口")
     commands.add_parser("resume", help="读取项目行动卡与最近一次尝试")
+    commands.add_parser("check", help="只读核对交接资料并汇总各任务状态")
     route = commands.add_parser("guide", help="仅为当前项目预览首次需求引导规则", allow_abbrev=False)
     init = commands.add_parser("start", help="预览起步文件", allow_abbrev=False)
+    for option in ("mode", "scope", "design", "guard"):
+        init.add_argument("--" + option, type=line)
+    init.add_argument("--task", nargs=2, action="append", type=line, metavar=("任务", "通过条件"))
     init.add_argument("--stage", nargs=2, action="append", default=[], type=line,
                       metavar=("环节", "选定做法"), help="逐项记录用户选择，可重复")
     init.add_argument("--source", nargs=2, action="append", default=[], type=line,
@@ -324,11 +475,16 @@ def main():
     log.add_argument("--evidence", required=True, type=line)
     log.add_argument("--next", required=True, type=line)
     log.add_argument("--lesson", type=line)
+    log.add_argument("--task", type=int, help="任务清单中的编号")
+    log.add_argument("--practice", type=line, help="经实测，可跨项目分享的脱敏经验")
+    log.add_argument("--when", type=line, help="上述经验适用的条件")
     log.add_argument("--example", type=line, help="脱敏示例输入与预期，或可共享的复测位置")
     args = parser.parse_args()
     try:
         if args.command == "inspect":
             inspect_project()
+        elif args.command == "check":
+            check()
         elif args.command == "guide":
             guide(args)
         elif args.command == "start":
