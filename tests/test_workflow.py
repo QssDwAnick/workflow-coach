@@ -49,6 +49,31 @@ class WorkflowTests(unittest.TestCase):
         self.run_cli(*START, "--apply")
         self.assertEqual(self.snapshot(), first)
 
+    def test_opt_in_before_first_conversation(self):
+        preview = self.run_cli("guide")
+        self.assertFalse(list(self.root.iterdir()))
+        self.run_cli("guide", "--apply")
+        first = self.snapshot()
+        self.assertEqual(set(first), {"AGENTS.md"})
+        rule = first["AGENTS.md"].decode()
+        self.assertIn(rule.strip(), preview)
+        self.assertIn("workflow-coach", rule)
+        self.run_cli("guide", "--apply")
+        self.assertEqual(first, self.snapshot())
+        self.run_cli(*START, "--apply")
+        self.assertEqual(first["AGENTS.md"], self.snapshot()["AGENTS.md"])
+        self.assertIn(CARD, self.snapshot())
+
+    def test_guide_never_overwrites_user_rules(self):
+        for name in ("AGENTS.md", "AGENTS.override.md"):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_bytes(b"keep these rules\r\n")
+                before = self.snapshot()
+                self.run_cli("guide", "--apply", ok=False)
+                self.assertEqual(before, self.snapshot())
+                path.unlink()
+
     def test_existing_project_remains_intact(self):
         for name in ("AGENTS.md", "HANDOFF.md", "README.md", "package.json", ".env"):
             (self.root / name).write_bytes(b"\xef\xbb\xbfkeep\r\nlocal-only")

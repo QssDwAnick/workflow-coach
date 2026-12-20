@@ -14,6 +14,15 @@ LOG = "<!-- workflow-coach:run:v1 -->"
 KNOWN = ("AGENTS.override.md", "AGENTS.md", "HANDOFF.md", "README.md", ".git",
          "package.json", "pyproject.toml", "Cargo.toml", "CMakeLists.txt",
          "tests", "docs/workflows", CARD.as_posix())
+GUIDE = """# 新项目先对齐需求
+
+用户第一次描述想做的产品或项目，只给出愿望和大致用途，还有会改变首版范围的选择时，即使没说“带我开始”，也先读取并使用 `workflow-coach`，再考虑开发、设计和打包技能。技能不可用时仍按下面的方式引导。
+
+- 首轮用一两句话复述已知目标，给一个简短建议及理由，只问一个会改变实际使用方式的问题。用户无需自报水平或选择技术栈。
+- 把问题作为本轮最后一步，等用户实际回答。不要边问边实现、默认超时同意或替用户决定范围。此时仅可按需只读了解项目，不创建文件、下载依赖、写代码、构建或打包。
+- 回答后沿用已确认的选择。若仍有影响方向的关键分歧，先解决它。范围清楚后遵循用户指定的交付阶段，只讨论或只预览时不要进入正式开发。
+- 仅当新项目方向未定时进行以上引导。已有项目的具体修改、明确的小任务、已对齐的方案，或者用户明确说直接做、由你决定时，按要求推进，不重复访谈。"""
+
 RULES = """# 项目协作
 
 开始复杂任务前读 [当前目标](docs/workflows/first-run.md) 和 HANDOFF.md 指向的最新记录。
@@ -106,6 +115,23 @@ def deliver(files, apply):
         print(f"已创建 {path.as_posix()}")
 
 
+def guide(args):
+    path = Path("AGENTS.md")
+    override = exists(Path("AGENTS.override.md"))
+    present = exists(path)
+    body = GUIDE + "\n"
+    if present and not override:
+        with path.open("rb") as current:
+            if current.read(len(body.encode("utf-8")) + 1) == body.encode("utf-8"):
+                print("本项目已启用引导，未修改。")
+                return
+    if present or override:
+        if args.apply:
+            raise ValueError("存在项目规则，未改动。用 guide 预览后按需手动合并。")
+        print("已有项目规则，仅供手动合并。")
+    deliver({path: body}, args.apply)
+
+
 def start(args):
     card = f"""{MARK}
 
@@ -185,9 +211,10 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("inspect", help="只读检查当前目录的已知入口")
     commands.add_parser("resume", help="读取项目行动卡与最近一次尝试")
+    route = commands.add_parser("guide", help="仅为当前项目预览首次需求引导规则", allow_abbrev=False)
     init = commands.add_parser("start", help="预览起步文件", allow_abbrev=False)
     log = commands.add_parser("record", help="预览一份实践记录", allow_abbrev=False)
-    for command in (init, log):
+    for command in (route, init, log):
         command.add_argument("--apply", action="store_true", help="仅创建新文件")
     for option in ("goal", "step", "check"):
         init.add_argument("--" + option, required=True, type=line)
@@ -200,6 +227,8 @@ def main():
     try:
         if args.command == "inspect":
             inspect_project()
+        elif args.command == "guide":
+            guide(args)
         elif args.command == "start":
             start(args)
         elif args.command == "record":

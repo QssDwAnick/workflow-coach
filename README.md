@@ -2,7 +2,7 @@
 
 **说出想做的事，先做一个能检查的例子，换个助手也能接着做。**
 
-本地开发版 **0.1.0-alpha.1**。面向 Codex 的独立 Skill，包含可选的本地 Python 工具。无需作者的其他技能。仓库尚未发布。
+本地开发版 **0.1.0-alpha.2**。面向 Codex 的独立 Skill，包含可选的本地 Python 工具。无需作者的其他技能。仓库尚未发布。
 
 > 用户　“想做个本地音乐播放器，先带我想清楚第一步。”
 >
@@ -17,6 +17,19 @@
 > 阅读 skills/workflow-coach/SKILL.md 并按它带我做。我想每周整理问卷，有些人没填完。先拿三条虚构记录演示怎么判断比例算对了，今天只预览。
 
 如果想在一个空项目中试用，可把本地技能压缩包解到项目的 `.agents/skills/` 下，检查目录为 `.agents/skills/workflow-coach/SKILL.md`，不要覆盖已有同名技能。新会话中显式使用 `$workflow-coach` 开始。自动选中取决于宿主。如果助手不支持 Skill，直接提供 [技能正文](skills/workflow-coach/SKILL.md) 和它链接的两份指南。
+
+## 第一次说出想法就先对齐
+
+仅安装技能时，宿主可能直接选开发工具。想让**指定项目**在用户没有提及教练时也先对齐，可在该项目根目录用本版脚本预览并启用一份独立的项目规则。将下面的路径换成实际文件路径。
+
+```sh
+python "<coach>" guide
+python "<coach>" guide --apply
+```
+
+该命令只新建当前目录的 `AGENTS.md`，不会改全局设置。已有项目规则时用预览内容自行合并。启动新对话以加载规则。若想撤销，只撤销本次新增的内容，保留用户后续修改。
+
+在此项目直接说“我想做一个家庭相册软件”，观察助手是否先问清使用方式并等待。再用“直接做一个只有加一和清零的计数器”检验是否会过度提问。项目规则仍需要宿主支持，不能保证所有 Agent 都遵循。只在确认方向后才按需求使用 `start`，不会在提出想法时自动初始化全套文件。
 
 ## 用户实际能带走什么
 
@@ -50,7 +63,7 @@ python -m unittest discover -s tests -v
 python tools/package.py
 ```
 
-默认生成 `dist/workflow-coach-0.1.0-alpha.1.zip`，已有不同内容时用 `--out` 指定新文件。自动化测试、独立模拟和用户试用分别报告。受限环境不能使用默认临时目录时，可将 `COACH_TEST_TMP` 指向可写的测试目录。
+默认生成 `dist/workflow-coach-0.1.0-alpha.2.zip`，已有不同内容时用 `--out` 指定新文件。自动化测试、独立模拟和用户试用分别报告。受限环境不能使用默认临时目录时，可将 `COACH_TEST_TMP` 指向可写的测试目录。
 
 [架构与边界](docs/architecture.md) · [开发计划](docs/roadmap.md) · [引导案例](skills/workflow-coach/references/coaching.md) · [本轮验证](evals/v0.1.md)
 
