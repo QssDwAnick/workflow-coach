@@ -73,6 +73,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("未记录在线来源", self.run_cli("resume"))
         self.assertIn("本地样例", self.run_cli(*REUSE))
 
+    def test_research_tradeoffs_are_local_not_reusable_instructions(self):
+        adopted = "采用小样本检查，先核对分母"
+        deferred = "暂缓整表对照，缺少历史报表"
+        self.run_cli(*START, *METHOD, "--stage", "检查", "核对漏答人数",
+                     "--source", adopted, "https://example.org/sample",
+                     "--source", deferred, "https://example.net/report", "--apply")
+        before = self.snapshot()
+        local = self.run_cli("resume")
+        portable = self.run_cli(*REUSE)
+        for note in (adopted, deferred, "example.org", "example.net"):
+            self.assertIn(note, local)
+            self.assertNotIn(note, portable)
+        self.assertIn("核对漏答人数", portable)
+        self.assertEqual(before, self.snapshot())
+
     def test_unknown_experience_first_run(self):
         before = self.snapshot()
         info = json.loads(self.run_cli("inspect"))
