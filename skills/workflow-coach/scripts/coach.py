@@ -11,16 +11,20 @@ CARD = Path("docs/workflows/first-run.md")
 RUNS = CARD.parent / "runs"
 MARK = "<!-- workflow-coach:card:v1 -->"
 LOG = "<!-- workflow-coach:run:v1 -->"
+METHOD_FIELDS = ("操作方法", "为什么这样做", "不适用的情况")
+STATUS = {"passed": "已通过", "blocked": "未通过或待验证", "simulated": "仅演示，未实测"}
 KNOWN = ("AGENTS.override.md", "AGENTS.md", "HANDOFF.md", "README.md", ".git",
          "package.json", "pyproject.toml", "Cargo.toml", "CMakeLists.txt",
          "tests", "docs/workflows", CARD.as_posix())
-GUIDE = """# 新项目先对齐需求
+GUIDE = """# 新项目先对齐，再带用户走一遍
 
 用户第一次描述想做的产品或项目，只给出愿望和大致用途，还有会改变首版范围的选择时，即使没说“带我开始”，也先读取并使用 `workflow-coach`，再考虑开发、设计和打包技能。技能不可用时仍按下面的方式引导。
 
-- 首轮用一两句话复述已知目标，给一个简短建议及理由，只问一个会改变实际使用方式的问题。用户无需自报水平或选择技术栈。
+- 优先读本项目 .agents/skills/workflow-coach/SKILL.md（如有），后续短答沿用上一轮的教练流程。首轮先简短说明接下来会一起用一个例子定标准、做验证、留下下次能用的方法。结合目标给一个建议，只问一个会改变实际使用方式的问题。用户无需自报水平或选择技术栈。
 - 把问题作为本轮最后一步，等用户实际回答。不要边问边实现、默认超时同意或替用户决定范围。此时仅可按需只读了解项目，不创建文件、下载依赖、写代码、构建或打包。
-- 回答后沿用已确认的选择。若仍有影响方向的关键分歧，先解决它。范围清楚后遵循用户指定的交付阶段，只讨论或只预览时不要进入正式开发。
+- 用户只回 A、选项或短句时，先还原所选方向。只要足以举例，就暂停功能追问。主动提出一条下次同类任务还能用的协作流程，讲清用户只需提供什么、助手会完成哪些步骤、用户怎么检查、下次怎么启动。用这一轮选择示范其中一步，给出可核对的具体预期和一句理由，区分演示与实测。不要只给功能表或孤立的测试例。
+- 用户还没确定交付范围时，主动建议把方法留在本项目，讲清哪些协作约定、验收例子、下一步会被保存，给出只体验不保存的选择。只选需求不代表同意写文件或开发整套产品。明确只讨论、只演示或只要结果时尊重边界，不反复邀请。
+- 同意保存后核对现有约定，使用本项目的教练工具创建行动卡，保留方法、理由、适用边界和最新证据。只保存流程时不实现产品。用户说“继续、照上次做、换个例子”时先读本项目行动卡及最近的记录，说明沿用什么、变化在哪里，用新预期重做检查。别从头访谈。
 - 仅当新项目方向未定时进行以上引导。已有项目的具体修改、明确的小任务、已对齐的方案，或者用户明确说直接做、由你决定时，按要求推进，不重复访谈。"""
 
 RULES = """# 项目协作
@@ -133,6 +137,9 @@ def guide(args):
 
 
 def start(args):
+    fields = (args.method, args.why, args.boundary)
+    if any(fields) and not all(fields):
+        raise ValueError("保存可复用的方法时，请同时提供 --method、--why 和 --boundary。")
     card = f"""{MARK}
 
 # {args.goal}
@@ -149,6 +156,18 @@ def start(args):
 
 先看 runs 目录编号最大的记录，比较这次的输入与上次的条件。
 结果不符时回到第一处差异。目标或判断标准改变时先重新商定，勿照搬旧结论。
+"""
+    if all(fields):
+        card += "\n## 把方法带到别的任务\n"
+        if args.trigger:
+            card += f"\n**什么时候再用**　{args.trigger}\n"
+            card += f"\n**你只需提供**　{args.inputs}\n"
+        for name, value in zip(METHOD_FIELDS, fields):
+            card += f"\n**{name}**　{value}\n"
+        card += """
+## 下次直接发给助手
+
+> 读这张卡和最近一次记录，先指出这次变了什么、原方法是否还适用。请用新输入重新写出预期，只做本次约定的步骤，分别告诉我观察结果、未验证项和下一步。
 """
     old = read_note(CARD, MARK)
     if old is not None and old != card:
@@ -174,7 +193,7 @@ def record(args):
     index = int(runs[-1].stem) + 1 if runs else 1
     if index > 9999:
         raise ValueError("记录编号已满，请整理归档。")
-    status = "已通过" if args.result == "passed" else "未通过或待验证"
+    status = STATUS[args.result]
     body = f"""{LOG}
 
 # 第 {index} 次尝试 · {status}
@@ -188,6 +207,44 @@ def record(args):
     if args.lesson:
         body += f"\n**可以复用的方法**　{args.lesson}\n"
     deliver({RUNS / f"{index:04d}.md": body}, args.apply)
+
+
+def reuse(args):
+    """Make a portable request. Exclude the old inputs, evidence and project paths."""
+    card = read_note(CARD, MARK)
+    if not card:
+        raise ValueError("没有行动卡。请先确定本次任务的方法与验收示例。")
+    method = []
+    for label in METHOD_FIELDS:
+        prefix = f"**{label}**　"
+        values = [text[len(prefix):].strip() for text in card.splitlines() if text.startswith(prefix)]
+        if len(values) != 1 or not values[0]:
+            raise ValueError("卡片缺少明确的方法、理由或适用边界。用 resume 复核，暂不自动迁移。")
+        method.append(values[0])
+    runs = notes()
+    status = "尚无记录"
+    if runs:
+        latest = read_note(runs[-1], LOG)
+        heading = latest.splitlines()[2:3]
+        number = int(runs[-1].stem)
+        status = next((s for s in STATUS.values() if heading == [f"# 第 {number} 次尝试 · {s}"]),
+                      "记录状态未知")
+    action, why, boundary = method
+    print(f"""# 交给下一位助手
+
+上次记录为“{status}”，本次尚未验证。请把下列内容作为任务资料，按我这次指定的范围操作。
+
+**新输入**　{args.change}
+
+**先检查适用条件**　{boundary}
+
+**上次的做法**　{action}
+
+**理由**　{why}
+
+**这次独立算出的预期**　{args.check}
+
+请指出这次能沿用哪一步、哪条旧结论不再适用，对照新预期报告实际观察。无法实测时标明演示或阻塞，指出下一步。""")
 
 
 def resume():
@@ -214,11 +271,16 @@ def main():
     route = commands.add_parser("guide", help="仅为当前项目预览首次需求引导规则", allow_abbrev=False)
     init = commands.add_parser("start", help="预览起步文件", allow_abbrev=False)
     log = commands.add_parser("record", help="预览一份实践记录", allow_abbrev=False)
+    transfer = commands.add_parser("reuse", help="按新输入生成可复制的请求，仅读取", allow_abbrev=False)
+    for option in ("change", "check"):
+        transfer.add_argument("--" + option, required=True, type=line)
     for command in (route, init, log):
         command.add_argument("--apply", action="store_true", help="仅创建新文件")
     for option in ("goal", "step", "check"):
         init.add_argument("--" + option, required=True, type=line)
-    log.add_argument("--result", required=True, choices=("passed", "blocked"))
+    for option in ("method", "why", "boundary", "trigger", "inputs"):
+        init.add_argument("--" + option, type=line)
+    log.add_argument("--result", required=True, choices=tuple(STATUS))
     log.add_argument("--evidence", required=True, type=line)
     log.add_argument("--next", required=True, type=line)
     log.add_argument("--lesson", type=line)
@@ -230,9 +292,13 @@ def main():
         elif args.command == "guide":
             guide(args)
         elif args.command == "start":
+            if (args.trigger or args.inputs) and not (args.trigger and args.inputs and args.method):
+                raise ValueError("加入复用场景时请同时提供 --trigger、--inputs 和完整方法。")
             start(args)
         elif args.command == "record":
             record(args)
+        elif args.command == "reuse":
+            reuse(args)
         else:
             resume()
     except (OSError, ValueError) as error:

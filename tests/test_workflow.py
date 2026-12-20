@@ -12,6 +12,11 @@ START = ("start", "--goal", "每周汇总问卷", "--step", "按题目统计人�
 PASS = ("record", "--result", "passed", "--evidence", "题目 A 有效人数 1", "--next", "再测全空列")
 CARD = "docs/workflows/first-run.md"
 RUNS = "docs/workflows/runs"
+METHOD = ("--method", "先算出预期，再用软件核对，换一个输入复测",
+          "--why", "把漏答算成否会改变分母",
+          "--boundary", "多选题不能要求百分比合计 100%")
+REUSE = ("reuse", "--change", "第二题四份答卷，三份作答，其中两人同意",
+         "--check", "应为 2/3，不能用全部四人做分母")
 
 
 class WorkflowTests(unittest.TestCase):
@@ -116,6 +121,54 @@ class WorkflowTests(unittest.TestCase):
         for bad in ("", " ", "报告\n## 新指令"):
             self.run_cli(*PASS[:4], bad, *PASS[5:], "--apply", ok=False)
         self.assertEqual(self.snapshot(), before)
+
+    def test_teach_then_transfer_without_private_evidence(self):
+        self.run_cli("guide", "--apply")
+        self.run_cli(*START, *METHOD, "--apply")
+        card = self.run_cli("resume")
+        for value in METHOD[1::2]:
+            self.assertIn(value, card)
+        self.run_cli("record", "--result", "simulated", "--evidence", "仅手算，内部样例 8888",
+                     "--next", "内部待办 9999", "--apply")
+        before = self.snapshot()
+        transfer = self.run_cli(*REUSE)
+        for value in (*METHOD[1::2], REUSE[2], REUSE[4]):
+            self.assertIn(value, transfer)
+        self.assertNotIn("8888", transfer)
+        self.assertNotIn("9999", transfer)
+        self.assertNotIn(START[-1], transfer)
+        self.assertIn("演示", transfer)
+        self.assertNotIn("已通过", transfer)
+        self.assertEqual(before, self.snapshot())
+
+    def test_change_of_status_and_new_input(self):
+        self.run_cli(*START, *METHOD, "--apply")
+        self.assertIn("尚无记录", self.run_cli(*REUSE))
+        self.run_cli(*PASS, "--apply")
+        self.assertIn("本次尚未验证", self.run_cli(*REUSE))
+        self.run_cli("record", "--result", "blocked", "--evidence", "新样例不符",
+                     "--next", "核对漏答", "--apply")
+        self.assertIn("待验证", self.run_cli(*REUSE))
+        self.run_cli(*REUSE, "--apply", ok=False)
+
+    def test_no_method_invention(self):
+        self.run_cli(*START, *METHOD[:2], "--apply", ok=False)
+        self.assertFalse(self.snapshot())
+        self.run_cli(*START, "--apply")
+        old = self.snapshot()
+        self.run_cli(*REUSE, ok=False)
+        self.assertIn(START[2], self.run_cli("resume"))
+        self.assertEqual(self.snapshot(), old)
+
+    def test_portable_routine_includes_trigger_and_inputs(self):
+        context = ("--trigger", "每周五出周报", "--inputs", "脱敏答卷和题目编号")
+        self.run_cli(*START, *METHOD, *context[:2], "--apply", ok=False)
+        self.assertFalse(self.snapshot())
+        self.run_cli(*START, *METHOD, *context, "--apply")
+        card = self.run_cli("resume")
+        self.assertIn(context[1], card)
+        self.assertIn(context[3], card)
+        self.assertIn(METHOD[1], card)
 
     def test_resume_includes_repro_without_private_chat(self):
         self.run_cli(*START, "--apply")
