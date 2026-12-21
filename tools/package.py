@@ -9,7 +9,7 @@ SKILL = ROOT / "skills/workflow-coach"
 FILES = ("SKILL.md", "agents/openai.yaml", "references/coaching.md",
          "references/project.md", "references/kickoff.md", "scripts/coach.py",
          "scripts/manage.py", "install.cmd", "uninstall.cmd")
-DEFAULT = ROOT / "dist/workflow-coach-0.1.0-alpha.7.zip"
+DEFAULT = ROOT / "dist/workflow-coach-0.1.0-alpha.8.zip"
 
 
 def build(dest):

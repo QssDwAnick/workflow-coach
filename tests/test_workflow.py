@@ -42,6 +42,70 @@ class WorkflowTests(unittest.TestCase):
         return {p.relative_to(self.root).as_posix(): p.read_bytes()
                 for p in self.root.rglob("*") if p.is_file()}
 
+    def test_brief_points_to_the_unfinished_task_not_the_last_log(self):
+        self.run_cli(*START, *METHOD, *PROJECT, "--apply")
+        self.run_cli("record", "--task", "1", "--result", "blocked", "--evidence", "分母多算一人",
+                     "--next", "检查空白值", "--apply")
+        self.run_cli(*PASS, "--task", "2", "--apply")
+        before = self.snapshot()
+        out = self.run_cli("resume", "--brief")
+        for phrase in ("1/2", "核对分母", "分母多算一人", "检查空白值", "漏答不计入人数"):
+            self.assertIn(phrase, out)
+        self.assertNotIn(PASS[4], out)
+        self.assertNotIn(PASS[6], out)
+        self.assertEqual(before, self.snapshot())
+        self.run_cli(*PASS, "--task", "1", "--apply")
+        complete = self.run_cli("resume", "--brief")
+        self.assertIn("2/2", complete)
+        self.assertNotIn("检查空白值", complete)
+
+    def test_brief_lightweight_and_unknown_evidence(self):
+        self.assertFalse(self.snapshot())
+        self.run_cli("resume", "--brief")
+        self.assertFalse(self.snapshot())
+        self.run_cli(*START, "--apply")
+        first = self.run_cli("resume", "--brief")
+        for phrase in START[2::2]:
+            self.assertIn(phrase, first)
+        self.run_cli("record", "--result", "simulated", "--evidence", "手算为一半",
+                     "--next", "换真实数据", "--apply")
+        result = self.run_cli("resume", "--brief")
+        self.assertIn("仅演示", result)
+        self.assertIn("换真实数据", result)
+        self.assertNotIn("已通过", result)
+
+    def test_reuse_can_start_from_only_a_change(self):
+        self.run_cli(*START, *METHOD, "--trigger", "新问卷到达", "--inputs", "脱敏选项及人数", "--apply")
+        self.run_cli(*PASS, "--apply")
+        before = self.snapshot()
+        preview = self.run_cli("reuse")
+        self.assertIn("新问卷到达", preview)
+        self.assertIn("脱敏选项及人数", preview)
+        self.assertNotIn(PASS[4], preview)
+        out = self.run_cli("reuse", "--change", "改为多选题")
+        self.assertIn("改为多选题", out)
+        self.assertIn(METHOD[-1], out)
+        self.assertIn("待推导", out)
+        self.assertNotIn(START[-1], out)
+        self.run_cli("reuse", "--check", "没有新输入", ok=False)
+        self.assertEqual(before, self.snapshot())
+
+    def test_stage_only_does_not_leak_other_project_steps(self):
+        self.run_cli(*START, *METHOD, *PROJECT, "--stage", "界面", "明天内部评审",
+                     "--stage", "测试", "先用虚构样本手算再对照",
+                     "--source", "内部调研", "https://example.org/demo", "--apply")
+        self.run_cli(*PASS, "--task", "1", "--practice", "整套专用步骤", "--when", "内部范围", "--apply")
+        before = self.snapshot()
+        out = self.run_cli("reuse", "--stage", "测试", "--change", "新表格")
+        for phrase in ("先用虚构样本手算再对照", "新表格", METHOD[-1]):
+            self.assertIn(phrase, out)
+        for phrase in ("内部", "example.org", "整套专用步骤", METHOD[1], PROJECT[1], PASS[4]):
+            self.assertNotIn(phrase, out)
+        error = self.run_cli("reuse", "--stage", "不存在", ok=False)
+        self.assertIn("界面", error)
+        self.assertIn("测试", error)
+        self.assertEqual(before, self.snapshot())
+
     def test_preserve_selected_stages_across_sessions(self):
         plan = (*START, *METHOD, "--stage", "设计", "先看草图", "--stage", "检查", "自己试填",
                 "--source", "2026-12-20 示例 v1 用于试填", "https://example.org/demo")
@@ -149,6 +213,8 @@ class WorkflowTests(unittest.TestCase):
         page.write_text(page.read_text(encoding="utf-8").replace("漏答不计入人数", "按总人数"),
                         encoding="utf-8")
         self.assertNotIn("已通过", self.run_cli("resume"))
+        self.assertIn("按总人数", self.run_cli("resume", "--brief"))
+        self.assertNotIn(PASS[4], self.run_cli("resume", "--brief"))
         self.assertNotIn("先核对有效人数", self.run_cli(*REUSE))
         self.run_cli(*PASS, "--task", "1", "--apply")
         self.assertIn("核对分母 · 已通过", self.run_cli("check"))
