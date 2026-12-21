@@ -39,9 +39,23 @@
 
 仅启用技能不会自动授权写文件。获准搭建后，教练可以保存[项目目标](examples/music-project/docs/workflows/first-run.md)、[任务及通过条件](examples/music-project/docs/workflows/tasks.md)和[交接说明](examples/music-project/HANDOFF.md)。下次可以换一个例子，检查原来的办法是否仍然适用。
 
-## 接手旧项目或只借一步
+## 自己决定参与多少
 
-以下是本地开发版 **0.1.0-alpha.8** 的新增用法。上方公开安装包仍是 alpha.7。
+本节和下一节适用于本地开发版 **0.2.0-alpha.1**。上方公开安装包仍是 0.1.0-alpha.7。
+
+> $workflow-coach 播放器整体你来定，界面我想亲自挑。先让我看参考，别急着做完。
+
+| 参与度 | 以播放器首页为例 |
+| --- | --- |
+| 低 · 你决定 | 教练根据常用操作选一个容易调整的布局，在授权范围内先做一屏并自查。 |
+| 中 · 关键处我选（默认） | 教练推荐一种做法，只问你更想一眼看到更多歌，还是看大封面。 |
+| 高 · 带我一起选 | 教练先找合适的页面供你挑，或用同一首歌做两张可比的草图。你选好方向再展开，其余细节随时能交回去。 |
+
+不用记命令。可以说“只这一步你定，教我怎么验”，或“界面我选，别讲原理”。参与度只影响谁做决定。调研、常规执行和测试仍由助手负责，授权范围不变。
+
+默认只在本次对话有效。说“这个项目以后默认低参与，界面保持高参与”才会保存到项目的 `docs/workflows/participation/`，同项目接手可见。说“取消界面的单独设置”或“重置本项目参与度”能恢复默认行为，历史记录会保留。项目共享时这些文件也可能被分享。只借用工作流不会复制设置。
+
+## 接手旧项目或只借一步
 
 | 你可以直接说 | 教练会做什么 |
 | --- | --- |
@@ -107,7 +121,7 @@ python3 -I -B scripts/manage.py uninstall # 卸载用户级技能
 
 - [记账功能怎么换一组输入复测](examples/feature-check/复用请求.md) · [开发方式与参考依据](examples/kickoff/docs/workflows/first-run.md)
 - [调研与选择规则](skills/workflow-coach/references/kickoff.md) · [如何根据反馈调整讲解](skills/workflow-coach/references/coaching.md)
-- [项目架构](docs/architecture.md) · [开发计划](docs/roadmap.md) · [评测场景](evals/README.md) · [验证记录](evals/v0.1.md)
+- [项目架构](docs/architecture.md) · [开发计划](docs/roadmap.md) · [评测场景](evals/README.md) · [V0.1 验证](evals/v0.1.md) · [V0.2 验证](evals/v0.2.md)
 
 在仓库根目录运行测试和打包命令。
 
@@ -116,7 +130,7 @@ python -m unittest discover -s tests -v
 python tools/package.py
 ```
 
-默认生成 `dist/workflow-coach-0.1.0-alpha.8.zip`。已有不同内容时用 `--out` 指定新文件。若默认临时目录不可写，可将 `COACH_TEST_TMP` 指向可写的测试目录。
+默认生成 `dist/workflow-coach-0.2.0-alpha.1.zip`。已有不同内容时用 `--out` 指定新文件。若默认临时目录不可写，可将 `COACH_TEST_TMP` 指向可写的测试目录。
 
 每个项目支持一张主行动卡和多次记录。联网调研由宿主在对话中完成，Python 工具只操作本地文件。没有后台进程或自动联网更新。提交项目记录前请检查是否包含私人信息。
 

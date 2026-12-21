@@ -42,6 +42,81 @@ class WorkflowTests(unittest.TestCase):
         return {p.relative_to(self.root).as_posix(): p.read_bytes()
                 for p in self.root.rglob("*") if p.is_file()}
 
+    def test_participation_preview_switch_and_scope(self):
+        cmd = ("participation",)
+        self.assertIn("中", self.run_cli(*cmd))
+        self.run_cli(*cmd, "low")
+        self.run_cli(*cmd, "other", ok=False)
+        self.run_cli(*cmd, "--apply", ok=False)
+        self.assertFalse(self.snapshot())
+        self.run_cli(*cmd, "low", "--apply")
+        self.run_cli(*cmd, "high", "--stage", "界面", "--apply")
+        saved = self.snapshot()
+        self.assertEqual(len(saved), 2)
+        self.assertIn("高", self.run_cli(*cmd, "--stage", "界面"))
+        self.assertIn("低", self.run_cli(*cmd, "--stage", "测试"))
+        self.run_cli(*cmd, "high", "--stage", "界面", "--apply")
+        self.assertEqual(saved, self.snapshot())
+        self.run_cli(*cmd, "reset", "--stage", "界面", "--apply")
+        self.assertIn("低", self.run_cli(*cmd, "--stage", "界面"))
+        self.run_cli(*cmd, "reset", "--apply")
+        self.assertIn("中", self.run_cli(*cmd, "--stage", "界面"))
+        self.assertTrue(saved.items() <= self.snapshot().items())
+
+    def test_participation_stage_case_and_new_default(self):
+        self.run_cli("participation", "high", "--stage", "UI", "--apply")
+        self.run_cli("participation", "low", "--apply")
+        self.assertIn("高", self.run_cli("participation", "--stage", "ui"))
+        self.run_cli("participation", "balanced", "--stage", "ui", "--apply")
+        self.assertIn("中", self.run_cli("participation", "--stage", "UI"))
+        self.run_cli("participation", "reset", "--stage", "ui", "--apply")
+        self.assertIn("低", self.run_cli("participation", "--stage", "UI"))
+
+    def test_participation_malformed_json_cannot_block_resume(self):
+        self.run_cli(*START, "--apply")
+        self.run_cli("participation", "high", "--apply")
+        path = self.root / "docs/workflows/participation/0001.json"
+        for body in ("[" * 4000 + "]" * 4000,
+                     '{"version":true,"default":"low","stages":{}}',
+                     '{"version":1,"default":"low","default":"high","stages":{}}',
+                     '{"version":1,"default":"low","stages":{"UI":"high","ui":"low"}}'):
+            with self.subTest(prefix=body[:60]):
+                path.write_text(body, encoding="utf-8")
+                report = self.run_cli("resume", "--brief")
+                self.assertIn("参与度设置无法读取", report)
+                self.assertIn(START[2], report)
+
+    def test_participation_does_not_travel_with_reuse(self):
+        self.run_cli(*START, *METHOD, "--apply")
+        original = self.run_cli(*REUSE)
+        self.run_cli("participation", "high", "--stage", "内部评审", "--apply")
+        self.assertIn("内部评审", self.run_cli("resume", "--brief"))
+        self.assertIn("内部评审", self.run_cli("resume"))
+        self.assertEqual(original, self.run_cli(*REUSE))
+        self.run_cli("participation", "reset", "--apply")
+        self.assertNotIn("内部评审", self.run_cli("resume", "--brief"))
+
+    def test_participation_decisions(self):
+        def outcome(level, kind):
+            return self.run_cli("participation", level, "--decision", kind)
+        for level in ("low", "balanced", "high"):
+            self.assertIn("直接处理", outcome(level, "routine"))
+            self.assertIn("授权", outcome(level, "permission"))
+        self.assertIn("可逆", outcome("low", "taste"))
+        self.assertIn("推荐", outcome("balanced", "taste"))
+        self.assertIn("对比", outcome("high", "taste"))
+        self.assertFalse(self.snapshot())
+
+    def test_bad_participation_profile_preserves_project(self):
+        self.run_cli(*START, "--apply")
+        self.run_cli("participation", "low", "--apply")
+        path = self.root / "docs/workflows/participation/0001.json"
+        path.write_text('{"default":"low","stages":[]}', encoding="utf-8")
+        before = self.snapshot()
+        self.run_cli("participation", "high", "--apply", ok=False)
+        self.assertEqual(before, self.snapshot())
+        self.assertIn(START[2], self.run_cli("resume", "--brief"))
+
     def test_brief_points_to_the_unfinished_task_not_the_last_log(self):
         self.run_cli(*START, *METHOD, *PROJECT, "--apply")
         self.run_cli("record", "--task", "1", "--result", "blocked", "--evidence", "分母多算一人",

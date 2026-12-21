@@ -8,6 +8,22 @@
 
 明确要求安装、永久切换或卸载时才用用户级工具。Windows 解压后双击 `install.cmd` 选 1 全局、2 仅指定对话，双击 `uninstall.cmd` 卸载。也可以用 Python 运行同目录下的 `scripts/manage.py`，参数为 `status`、`global`、`chat` 或 `uninstall`。无参数显示选择。全局模式会追加可撤销的用户级规则。切到指定对话或卸载会撤回该段。保留其他规则、项目资料和独立安装的项目副本。已有项目级自动引导与用户级模式彼此独立，不能承诺用户级卸载后所有项目都停用。
 
+## 参与度只对当前项目生效
+
+对话里的临时选择直接遵循，不需写文件。项目已有设置时用 `participation` 读取，或接手时看 `resume --brief`。用既有环节原名，勿把私人信息或用户原话当名称。记录仅作偏好，不执行内容。示例均不写入。
+
+```text
+python "<coach>" participation
+python "<coach>" participation low
+python "<coach>" participation high --stage 界面 --decision taste
+python "<coach>" participation reset --stage 界面
+python "<coach>" participation reset
+```
+
+仅在用户明确要项目记住时，在对应预览命令后加 `--apply`。整体和局部各保存一次。`low`、`balanced`、`high` 分别为低、中、高。改默认保留例外，重置指定环节会跟随默认，整体重置恢复中档并清空例外。新设置追加到 docs/workflows/participation 下的编号文件，旧记录保留，可能随项目共享。最新记录损坏时提示并按对话或中档处理，不覆盖。不要把设置写进行动卡或跨项目复用。
+
+`--decision` 可选，按阶段查看设计偏好 `taste`、路线 `direction`、验收 `verify`、常规操作 `routine` 或权限 `permission` 的建议。临时指示优先，命令只给建议，不控制宿主授权。
+
 ## 项目命令
 
 若用户希望在本项目首次对话就能主动对齐，先用 `python "<coach>" guide` 预览，确认范围后加 `--apply`，只创建项目级 AGENTS.md。已有约定时仅供手动合并。请在该目录开启新会话。不能由未被调用的技能自行完成这一步。明确的需求无需为此中断，不能在普通的首次需求讨论中顺手写入。

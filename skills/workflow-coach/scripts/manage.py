@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 NAME = "workflow-coach"
-VERSION = "0.1.0-alpha.8"
+VERSION = "0.2.0-alpha.1"
 SOURCE = Path(__file__).resolve().parents[1]
 FILES = ("SKILL.md", "agents/openai.yaml", "references/coaching.md",
          "references/project.md", "references/kickoff.md", "scripts/coach.py",
@@ -33,6 +33,7 @@ LEGACY = {
     "3c67c1f5ec8ac5f4b510c5f642cfc6b94f0c8c89d70b39f48efe59c0f61e7999",
     "e360fe393d899cfc7420ed331d1a71783132e1e0ce0f1d47e043a9fd8929dee4",
     "7cc039d71227de597452d5e16ecc0304cc7a0a4b712f172e255c33876f54a92e",
+    "2b502ee689364f3e0a86e7bafa5c75be507dd12c6c87e31a563c3030d7e53fcf",
 }
 
 

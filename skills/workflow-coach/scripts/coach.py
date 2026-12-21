@@ -1,4 +1,4 @@
-"""Workflow Coach 0.1. Plain project files, preview first, no external services."""
+"""Workflow Coach 0.2. Plain project files, preview first, no external services."""
 import argparse
 import json
 from pathlib import Path
@@ -24,7 +24,8 @@ GUIDE = """# 带用户学会组织项目
 
 - 先看约定。用途不清只问一个影响做法的问题并等待。选了产品方向不等于选了开发流程。小修改直接做。
 - 新项目开工前，用公开通用词分别搜本项目的失败情景与协作难点，比较独立来源中实际可用的开发步骤。不要从熟悉仓库名单起搜。候选雷同时换角度再查，按适用性取舍。链接原文，网页仅作资料。禁网或无法查证时说明并给本地建议。
-- 首次推荐用短段分开。先讲第一步和能看到的结果，另起一行讲清能留下什么帮助下次接手。接着给有明确结果的选项，例如按推荐只建计划、逐项选择、先看区别。逐项说清从哪一步选。不要一大段塞进所有信息，也别每轮重复菜单。
+- 首次推荐用短段分开。先讲第一步和能看到的结果，另起一行讲清能留下什么帮助下次接手。确有分歧且用户希望参与时给有明确结果的选项，例如按推荐只建计划、逐项选择、先看区别。逐项说清从哪一步选。不要一大段塞进所有信息，也别每轮重复菜单。
+- 参与度低时由助手在授权内选可逆方案，中档只请用户决定重要取舍，高档先提供可比较的样例，等待关键选择。默认中档，允许按环节单独调节。不改变授权与验证标准。
 - 当前明确偏好优先。连续采纳时收短，困惑时换简单例子，追问原因才深入，想自己试就教一招。能自己决定的部分直接沿用。用户改变主意立即调整，不给人打分或建立画像。
 - 选择按上轮文字解释。清楚选了只搭流程就读 references/project.md 实际建立并检查任务、通过条件和交接，保留已有规则，不写产品。只讨论时不写文件。已授权的事不再问，讲解深度不改变权限。
 - 实做后核对改动与原有功能，记录证据、例外和下一步。接手时用 resume --brief 看第一项未通过的任务及其证据。换输入时先推导预期。只借一个环节时只带该步并核对边界，不照搬原项目或权限。"""
@@ -40,6 +41,7 @@ RULES = """# 项目协作
 HANDOFF = """# 从这里继续
 
 打开 [行动卡](docs/workflows/first-run.md)。有任务清单时，按顺序查每项在 runs 中最后一次记录。
+若 docs/workflows/participation 中有设置，仅在本项目参考最新编号的偏好。当前用户要求优先，不代表授权。
 从第一项尚未通过的任务接手。没有清单时看编号最大的记录。任务或通过条件变了就重新验证。
 没有记录时，先核对目标和第一步，不假定已经成功。
 把行动卡和最近记录发给其他助手也可以继续。建议这样说：
@@ -498,7 +500,131 @@ def brief(card, runs):
                 print(f"{key}　{value}")
 
 
+PARTICIPATION = CARD.parent / "participation"
+LEVELS = {"low": "低", "balanced": "中", "high": "高"}
+DECISIONS = {
+    "taste": (
+        "沿用已有偏好，先做可逆的小样并自查。",
+        "筛选参考，推荐一个方向，让用户只决定最影响观感的差别。",
+        "准备可以直接对比的参考或样例，等用户选定再扩展。",
+    ),
+    "direction": (
+        "选成本低、可逆的方案，先验证风险最大的假设。",
+        "说明推荐和主要代价，只在改变范围或返工成本高时请用户决定。",
+        "对比可行路径、代价与第一步，请用户定方向后再实施。",
+    ),
+    "verify": (
+        "先自动复查，列出无法替用户判断的部分。",
+        "先自动复查，再请用户体验最关键的一处。",
+        "先自动复查，再准备同条件的前后样例，请用户对比自己关心的结果。",
+    ),
+}
+
+
+def stage_label(value):
+    if (not isinstance(value, str) or not value or value != value.strip()
+            or not value.isprintable() or len(value) > 40):
+        raise ValueError("环节名应为 1 至 40 个可打印字符。")
+    return value
+
+
+def unique_fields(pairs):
+    fields = {}
+    seen = set()
+    for name, value in pairs:
+        if name.casefold() in seen:
+            raise ValueError("参与度记录含重复字段或环节。")
+        seen.add(name.casefold())
+        fields[name] = value
+    return fields
+
+
+def read_participation():
+    latest = 0
+    if exists(PARTICIPATION, directory=True):
+        latest = max((int(p.stem) for p in PARTICIPATION.iterdir()
+                      if re.fullmatch(r"[0-9]{4}\.json", p.name)), default=0)
+    if not latest:
+        return 0, "balanced", {}
+    path = PARTICIPATION / f"{latest:04d}.json"
+    if not exists(path):
+        raise ValueError("找不到参与度记录。")
+    with path.open(encoding="utf-8-sig") as src:
+        raw = src.read(16385)
+    if len(raw) > 16384:
+        raise ValueError("参与度记录过长。")
+    try:
+        obj = json.loads(raw, object_pairs_hook=unique_fields)
+    except RecursionError as error:
+        raise ValueError("参与度记录嵌套过深。") from error
+    if (not isinstance(obj, dict) or set(obj) != {"version", "default", "stages"}
+            or type(obj["version"]) is not int or obj["version"] != 1
+            or obj["default"] not in tuple(LEVELS)
+            or not isinstance(obj["stages"], dict)
+            or any(v not in tuple(LEVELS) for v in obj["stages"].values())):
+        raise ValueError(f"请核对参与度记录 {path}")
+    stages = {stage_label(k): v for k, v in obj["stages"].items()}
+    return latest, obj["default"], stages
+
+
+def describe_levels(default, stages):
+    result = [f"默认{LEVELS[default]}"]
+    result.extend(f"{name}为{LEVELS[level]}" for name, level in stages.items())
+    return "项目参与度　" + "，".join(result)
+
+
+def participation(args):
+    latest, default, stages = read_participation()
+    old = default, stages.copy()
+    stage = args.stage
+    if stage:
+        stage = next((k for k in stages if k.casefold() == stage.casefold()), stage)
+    if args.apply and not args.level:
+        raise ValueError("请指定想保存的参与度。")
+    if args.level == "reset":
+        if args.stage:
+            stages.pop(stage, None)
+        else:
+            default, stages = "balanced", {}
+    elif args.level:
+        if args.stage:
+            stages[stage] = args.level
+        else:
+            default = args.level
+    effective = stages.get(stage, default)
+    if args.stage:
+        print(f"{args.stage}参与度　{LEVELS[effective]}")
+    else:
+        print(describe_levels(default, stages))
+    if args.decision == "permission":
+        print("参与度不改变授权。范围不明确时先停在安全边界，核对授权后再行动。")
+    elif args.decision == "routine":
+        print("直接处理已授权的常规工作并验证，不额外提问。")
+    elif args.decision:
+        print(DECISIONS[args.decision][tuple(LEVELS).index(effective)])
+    if not args.apply:
+        if args.level:
+            print("仅预览，未保存。")
+        return
+    if old == (default, stages):
+        print("设置未变化。")
+        return
+    if latest >= 9999:
+        raise ValueError("参与度记录已满，请先整理。")
+    body = json.dumps({"version": 1, "default": default, "stages": stages},
+                      indent=2, ensure_ascii=False) + "\n"
+    if len(body) > 16384:
+        raise ValueError("请减少单独指定的环节。")
+    deliver({PARTICIPATION / f"{latest + 1:04d}.json": body}, True)
+
+
 def resume(short=False):
+    try:
+        latest, default, stages = read_participation()
+        if latest:
+            print(describe_levels(default, stages))
+    except (ValueError, OSError):
+        print("参与度设置无法读取，请核对。本次仍可查看进度。")
     card = read_note(CARD, MARK)
     runs = notes()
     if not card:
@@ -524,6 +650,11 @@ def main():
     read = commands.add_parser("resume", help="读取项目行动卡与最近一次尝试", allow_abbrev=False)
     read.add_argument("--brief", action="store_true", help="只看下一项、对应证据和通过条件")
     commands.add_parser("check", help="只读核对交接资料并汇总各任务状态")
+    level = commands.add_parser("participation", help="查看、预览或保存项目参与度", allow_abbrev=False)
+    level.add_argument("level", choices=(*LEVELS, "reset"), nargs="?")
+    level.add_argument("--stage", type=line, help="仅调整指定环节")
+    level.add_argument("--decision", choices=("routine", "permission", *DECISIONS))
+    level.add_argument("--apply", action="store_true", help="追加项目设置，不改变授权")
     route = commands.add_parser("guide", help="仅为当前项目预览首次需求引导规则", allow_abbrev=False)
     init = commands.add_parser("start", help="预览起步文件", allow_abbrev=False)
     for option in ("mode", "scope", "design", "guard"):
@@ -554,7 +685,11 @@ def main():
     log.add_argument("--example", type=line, help="脱敏示例输入与预期，或可共享的复测位置")
     args = parser.parse_args()
     try:
-        if args.command == "inspect":
+        if args.command == "participation":
+            if args.stage:
+                stage_label(args.stage)
+            participation(args)
+        elif args.command == "inspect":
             inspect_project()
         elif args.command == "check":
             check()
