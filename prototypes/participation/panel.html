@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>助手参与度 · Workflow Coach</title>
+<style>
+:root{color-scheme:light dark;--bg:#fafaf9;--ink:#212321;--muted:#606761;--track:#eaecea;--hover:#ffffff;--active:#c6f0df;--on:#134e3e;--focus:#007f61}
+@media(prefers-color-scheme:dark){
+ :root{--bg:#191a1b;--ink:#f1f2f2;--muted:#b2b6bb;--track:#262829;--hover:#343638;--active:#a1ebd1;--on:#123a30;--focus:#85e5c1}
+}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:456px;padding:clamp(14px,5vw,24px);background:var(--bg);color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+h1{font-size:16px;font-weight:600;margin:0}
+button{display:grid;place-items:center;min-width:32px;min-height:32px;border:none;border-radius:8px;cursor:pointer;color:var(--muted);background:transparent;font:inherit;font-size:12px}
+button:hover{background:var(--track);color:var(--ink)}
+.options{display:flex;gap:4px;padding:4px;border-radius:13px;background:var(--track)}
+label{flex:1;position:relative}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+label span{display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border-radius:10px;font-weight:600;color:var(--muted)}
+input:checked+span{background:var(--active);color:var(--on)}
+label:hover input:not(:disabled,:checked)+span{color:var(--ink);background:var(--hover)}
+button:focus-visible,input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
+input:disabled{cursor:default}input:disabled+span{opacity:.55}
+.bars{display:flex;gap:2px;align-items:flex-end}
+.bars b{width:3px;height:6px;border-radius:1.5px;background:currentColor}
+.bars b+b{height:10px}.bars b+b+b{height:14px}
+label:first-child b+b,label:nth-child(2) b:last-child{opacity:.23}
+p{margin:12px 1px 0;font-size:13px;color:var(--muted)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){label span{transition:background-color .14s,color .14s}}
+</style>
+<body>
+<main>
+ <header>
+  <h1 id="title">助手参与度</h1>
+  <button id="stop" aria-label="结束试用" title="结束试用" disabled>
+   <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M10 2v7m4-4.5a7.5 7.5 0 1 1-8 0"/></svg>
+  </button>
+ </header>
+ <div class="options" role="radiogroup" aria-labelledby="title">
+  <label><input type="radio" value="low" name="level" disabled><span><i class="bars"><b></b><b></b><b></b></i>低</span></label>
+  <label><input type="radio" value="balanced" name="level" disabled><span><i class="bars"><b></b><b></b><b></b></i>中</span></label>
+  <label><input type="radio" value="high" name="level" disabled><span><i class="bars"><b></b><b></b><b></b></i>高</span></label>
+ </div>
+ <p id="meaning" role="status" aria-live="polite">正在连接…</p>
+</main>
+<script nonce="__TOKEN__">
+const $ = id => document.getElementById(id);
+const options = [...document.querySelectorAll('input')];
+const modes = __MODES__;
+const stopButton=$('stop'), message=$('meaning');
+const icon=stopButton.firstElementChild;
+let connected=false, ended=false, busy=false, timer, confirmTimer, pending=null;
+async function api(path, body){
+ const headers={'X-Panel':'__TOKEN__'};
+ const params={headers,cache:'no-store',signal:AbortSignal.timeout(3500)};
+ if(body){params.method='POST';headers['Content-Type']='application/json';params.body=JSON.stringify(body)}
+ const r=await fetch(path,params);
+ if(!r.ok)throw Error('request');
+ return r.json();
+}
+
+function show(level){
+ for(const option of options)option.checked=option.value===level;
+ if(message.textContent!==modes[level])message.textContent=modes[level];
+}
+function online(ok){
+ connected=ok;
+ for(const el of [...options,stopButton])el.disabled=!ok;
+ if(!ok)message.textContent=ended?'试用已结束。':'连接中断，正在重试。';
+}
+async function sync(){
+ if(ended||busy)return;
+ clearTimeout(timer);
+ busy=true;
+ try{
+   do{
+     const level=pending;
+     pending=null;
+     const state=level?await api('/level',{level}):await api('/state');
+     if(!pending&&!ended){
+       if(!connected)online(true);
+       show(state.level);
+     }
+   }while(pending&&!ended);
+ }catch{
+   if(!ended){online(false);pending=null}
+ }finally{
+   busy=false;
+   if(!ended)timer=setTimeout(sync,document.hidden?8000:connected?1500:3000);
+ }
+}
+function resetStop(){
+ clearTimeout(confirmTimer);
+ confirmTimer=null;
+ stopButton.replaceChildren(icon);
+ stopButton.setAttribute('aria-label','结束试用');
+}
+for(const option of options)option.addEventListener('change',()=>{
+ if(!connected||ended||!option.checked)return;
+ resetStop();
+ pending=option.value;
+ show(pending);
+ sync();
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+stopButton.onclick=async()=>{
+ if(!confirmTimer){
+   stopButton.textContent='确认结束';
+   stopButton.setAttribute('aria-label','确认结束');
+   confirmTimer=setTimeout(resetStop,3500);
+   return;
+ }
+ ended=true;stopButton.disabled=true;clearTimeout(timer);clearTimeout(confirmTimer);
+ try{
+   await api('/stop',{});
+   online(false);stopButton.hidden=true;
+ }catch{ended=false;resetStop();online(false);sync()}
+};
+sync();
+</script>
+</body>
+</html>

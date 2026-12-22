@@ -4,7 +4,9 @@
 
 首版从“一个人说出目标，到另一位助手能接手”倒推接口。日常只需一次自然语言请求。首次使用可显式点名 `$workflow-coach`，安装后是否自动触发由宿主决定。
 
-用户级安装由 [manage.py](../skills/workflow-coach/scripts/manage.py) 管理。指定对话模式在 [Codex 技能配置](https://developers.openai.com/codex/skills/) 中设置 `allow_implicit_invocation: false`，不写入用户级引导。全局模式开启自动调用，并根据 [Codex 指令文件的优先级](https://developers.openai.com/codex/guides/agents-md/) 在当前配置的用户规则中追加带标记的段落。模式属于安装配置，是否在对话中继续引导由宿主根据对话内容决定。没有会话 ID 数据库或后台服务。
+用户级安装由 [manage.py](../skills/workflow-coach/scripts/manage.py) 管理。指定对话模式在 [Codex 技能配置](https://developers.openai.com/codex/skills/) 中设置 `allow_implicit_invocation: false`，不写入用户级引导。全局模式开启自动调用，并根据 [Codex 指令文件的优先级](https://developers.openai.com/codex/guides/agents-md/) 在当前配置的用户规则中追加带标记的段落。模式属于安装配置，是否在对话中继续引导由宿主根据对话内容决定。安装后的 Skill 没有会话 ID 数据库或后台服务。
+
+[助手参与度侧栏](../prototypes/participation/README.md)是单独运行的原型。临时服务只监听本机回环地址，按 `CODEX_THREAD_ID` 区分对话。助手在下一个决策点主动读取档位，网页不向对话注入消息。档位不写入项目的用户参与度记录，原型不参与 Skill 打包。
 
 安装器仅在用户主动运行时操作。用固定文件清单和本地指纹识别同名安装，识别早期原包时原地升级。升级前检查同名目录、重定向、已有文件和标记。先在同一父目录暂存，替换技能后若规则写入失败，尝试恢复旧安装。卸载按清单移除，保留段落以外的内容。只在可信本地文件系统串行使用，不提供并发或断电事务保证。
 
